@@ -37,6 +37,7 @@ input.line:focus,input.big:focus,.emoin:focus,.roll:focus,.q7in:focus{outline:no
 
 <style>
 .desk{max-width:860px;margin:0 auto;padding:clamp(18px,3vw,24px) max(4vw,12px) 96px}
+@media(max-width:600px){.desk{padding-left:max(26px,6.5vw);padding-right:max(26px,6.5vw)}.result{padding:0 6px}}
 .wm{display:block;width:min(470px,80%);height:auto;margin:0 auto clamp(22px,4vw,44px)}
 .fhead{text-align:center;margin-bottom:clamp(40px,7vw,86px)}
 .fhead .addr{margin:0}
@@ -77,7 +78,7 @@ input.line:focus,input.big:focus,.emoin:focus,.roll:focus,.q7in:focus{outline:no
     <div class="ph">
       <label class="insta" id="insta">
         <div class="pic" id="pic">Tap to take or upload a photo</div>
-        <input type="file" id="ph" accept="image/*" capture="user" aria-label="Take or upload your photo">
+        <input type="file" id="ph" accept="image/*" aria-label="Upload or take your photo">
       </label>
       <button type="button" class="phx" id="phx" hidden>Remove photo</button>
     </div>
@@ -267,6 +268,7 @@ input.line:focus,input.big:focus,.emoin:focus,.roll:focus,.q7in:focus{outline:no
 .c-line{left:39.8cqw;width:54.5cqw;border-top:1px solid #000}
 .c-lab{font-size:1.57cqw;font-weight:300;line-height:1;white-space:nowrap}
 .c-val{font:500 3.4cqw/1 var(--f);color:#000;white-space:nowrap;overflow:hidden;display:flex;align-items:flex-end}
+@supports (overflow:clip){.c-val{overflow:visible;overflow-x:clip}}   /* trims long values at the side, never the letter tails */
 .c-val .vt{display:inline-block;line-height:1}
 .c-val img{display:block;height:100%;width:auto;max-width:100%;object-fit:contain;object-position:left bottom}
 .c-code{left:4.7cqw;top:56.4cqw;width:90.6cqw;height:3.4cqw;font-size:2.6cqw;font-weight:500;line-height:1;letter-spacing:.16em;color:var(--faint);white-space:nowrap;overflow:hidden;text-transform:uppercase}
@@ -519,8 +521,14 @@ async function nextOrder(){
 }
 
 // fit handwritten values into their slots
-const fit=el=>{el.style.fontSize='';el.style.whiteSpace='';el.style.lineHeight='';let fs=parseFloat(getComputedStyle(el).fontSize);const min=fs*.55;while(el.scrollWidth>el.clientWidth+1&&fs>min){fs-=.5;el.style.fontSize=fs+'px'}
-  if(el.scrollWidth>el.clientWidth+1){el.style.whiteSpace='normal';el.style.lineHeight='.95';while((el.scrollHeight>el.clientHeight+1||el.scrollWidth>el.clientWidth+1)&&fs>6){fs-=.5;el.style.fontSize=fs+'px'}}};
+// how much room the text itself takes (works even when the box lets letter tails hang out)
+const _rg=document.createRange();
+const tw=el=>{_rg.selectNodeContents(el);return _rg.getBoundingClientRect().width};
+const th=el=>{_rg.selectNodeContents(el);return _rg.getBoundingClientRect().height};
+const fit=el=>{el.style.fontSize='';el.style.whiteSpace='';el.style.lineHeight='';let fs=parseFloat(getComputedStyle(el).fontSize);const min=fs*.55;
+  const over=()=>tw(el)>el.clientWidth+1;
+  while(over()&&fs>min){fs-=.5;el.style.fontSize=fs+'px'}
+  if(over()){el.style.whiteSpace='normal';el.style.lineHeight='.95';while((th(el)>el.clientHeight*1.15+1||over())&&fs>6){fs-=.5;el.style.fontSize=fs+'px'}}};
 const setText=(id,t)=>{const el=$(id);el.textContent=t;return el};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -567,11 +575,18 @@ $('form').addEventListener('submit',e=>{
 
 // sit every handwritten value just above its card line, with a small gap
 const BASE={'v-name':0,'v-age':0,'v-game':1,'v-member':1,'v-issued':2,'v-exp':2};
+const _mc=document.createElement('canvas').getContext('2d');
 const alignBase=()=>{for(const id in BASE){const el=$(id);el.style.transform='';if(!el.textContent)continue;
   let sp=el.querySelector(':scope>.vt');if(!sp){sp=document.createElement('span');sp.className='vt';while(el.firstChild)sp.appendChild(el.firstChild);el.appendChild(sp)}
-  // the lowest point of the letters (descenders included) sits a little above the line, never on or below it
-  const low=sp.getBoundingClientRect().bottom,gap=$("card").clientWidth*.004;
-  const line=$('cl'+BASE[id]).getBoundingClientRect().top;
+  // find the lowest point the letters really reach (the tails of g, y, p, j) and lift the whole value
+  // so that point sits a little above the line: never touching it, never cut off
+  const cs=getComputedStyle(sp);_mc.font=`${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const m=document.createElement('span');m.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';
+  let low=-Infinity;
+  if(el.style.whiteSpace==='normal'){low=sp.getBoundingClientRect().bottom}   // wrapped onto two lines: use the box
+  else{sp.appendChild(m);const base=m.getBoundingClientRect().bottom;m.remove();
+    const desc=_mc.measureText(sp.textContent).actualBoundingBoxDescent||0;low=base+desc}
+  const gap=$('card').clientWidth*.004,line=$('cl'+BASE[id]).getBoundingClientRect().top;
   el.style.transform=`translateY(${(line-gap-low).toFixed(2)}px)`;}};
 const fitAll=()=>{['v-name','v-age','v-game','v-member','v-issued','code'].forEach(id=>fit($(id)));alignBase()};
 let playing=false;
